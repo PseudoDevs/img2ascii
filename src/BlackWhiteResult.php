@@ -11,8 +11,15 @@ class BlackWhiteResult extends Result {
     public $symbols = "@%#*+=-:. ";
 
     protected function gray2ascii($gray) {
-        $level = round($gray / 255.0 * (strlen($this->symbols)-1));
-        return $this->symbols[(int)min($level,strlen($this->symbols)-1)];
+        $len = strlen($this->symbols);
+        if ($len === 0) {
+            throw new \InvalidArgumentException('$symbols must contain at least one character.');
+        }
+        if ($len === 1) {
+            return $this->symbols[0];
+        }
+        $level = round($gray / 255.0 * ($len-1));
+        return $this->symbols[(int)max(0,min($level,$len-1))];
     }
     protected function transformValue($value) {
         return $this->gray2ascii($value);

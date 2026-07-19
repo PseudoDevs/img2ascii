@@ -9,23 +9,38 @@
  */
 namespace Img2Ascii;
 
-class Result {
+abstract class Result {
     public $ascii;
-    public function __construct(&$ascii) {
-        $this->ascii =& $ascii;
+
+    // Not taken by reference: PHP arrays are copy-on-write, so binding a
+    // reference bought nothing and raised a notice whenever a caller passed
+    // an expression rather than a variable.
+    public function __construct($ascii) {
+        $this->ascii = $ascii;
     }
 
-    public function writeFile($path, $lineEnding = "\n") {
-        $fh = fopen($path,'w');
-        foreach($this->ascii as $line) {
-            foreach($line as $value) {
-                $value = $this->transformValue($value);
-                fputs($fh, $value);
-            }
-            fputs($fh,$lineEnding);
+    /**
+     * Turns a single processed cell value into its output representation.
+     */
+    abstract protected function transformValue($value);
 
+    public function writeFile($path, $lineEnding = "\n") {
+        $fh = @fopen($path,'w');
+        if ($fh === false) {
+            throw new \RuntimeException("Could not open file for writing: {$path}");
         }
-        fclose($fh);
+        try {
+            foreach($this->ascii as $line) {
+                foreach($line as $value) {
+                    $value = $this->transformValue($value);
+                    fputs($fh, $value);
+                }
+                fputs($fh,$lineEnding);
+
+            }
+        } finally {
+            fclose($fh);
+        }
         return $this;
     }
 }

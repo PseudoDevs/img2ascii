@@ -1,8 +1,8 @@
 {
     "name": "bylexus/img2ascii",
-    "version":"1.0.0",
+    "description": "A small PHP library to generate ASCII art from images",
     "require": {
-        "php": ">= 5.3",
+        "php": "^8.2",
         "ext-gd": "*"
     },
     "autoload": {

@@ -9,7 +9,12 @@
 namespace Img2Ascii;
 
 class ColorResult extends Result {
-    public $blockChar = '#'; // can also be an HTML entity, e.g. &#x2588;
+    /**
+     * The char rendered per pixel block. Emitted into the HTML verbatim so that
+     * entities such as &#x2588; work, which means it is a trust boundary: never
+     * assign untrusted input to it. Escape it yourself if it is user supplied.
+     */
+    public $blockChar = '#';
 
     protected function transformValue($value) {
         $r = floor($value[0]);

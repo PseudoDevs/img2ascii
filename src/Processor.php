@@ -17,54 +17,91 @@ class Processor {
     protected $imageWidth;
     protected $imageHeight;
 
+    /** index => [r,g,b] lookup for palette images, null for truecolor ones */
+    protected $palette;
+
     protected $result;
 
     public function __construct($pathOrImgres) {
-        if (is_file($pathOrImgres)) {
+        if (is_string($pathOrImgres)) {
+            if (!is_file($pathOrImgres)) {
+                throw new \InvalidArgumentException("Image file not found: {$pathOrImgres}");
+            }
             $this->imgPath = $pathOrImgres;
-            $this->image = imagecreatefromstring(file_get_contents($pathOrImgres));
+            $data = file_get_contents($pathOrImgres);
+            $this->image = $data === false ? false : @imagecreatefromstring($data);
         } else {
             $this->image = $pathOrImgres;
         }
-        try {
-            $this->imageWidth = imagesx($this->image);
-            $this->imageHeight = imagesy($this->image);
-        } catch (\Exception $e) {
-            throw new \Exception("Image creation failed. Is the given resource a valid image?");
+
+        // GD returns false on failure rather than throwing.
+        if (!$this->image instanceof \GdImage) {
+            throw new \InvalidArgumentException("Image creation failed. Is the given resource a valid image?");
+        }
+
+        $this->imageWidth = imagesx($this->image);
+        $this->imageHeight = imagesy($this->image);
+
+        // On palette images imagecolorat() returns a palette index, not packed
+        // RGB, so cache the palette up front and look colors up per pixel. This
+        // avoids imagepalettetotruecolor(), which would mutate a caller's image.
+        $this->palette = null;
+        if (!imageistruecolor($this->image)) {
+            $this->palette = array();
+            $total = imagecolorstotal($this->image);
+            for ($i = 0; $i < $total; $i++) {
+                $c = imagecolorsforindex($this->image, $i);
+                $this->palette[$i] = array($c['red'], $c['green'], $c['blue']);
+            }
         }
     }
 
     public function asciify($pixelWidth = 10) {
-        $charsX = floor($this->imageWidth / $pixelWidth);
+        $pixelWidth = max(1, (int)$pixelWidth);
+        $charsX = (int)floor($this->imageWidth / $pixelWidth);
         return $this->asciifyToWidth($charsX);
     }
 
     public function asciifyToWidth($charsX) {
         $charsX = (int)$charsX;
-        if (!$charsX) $charsX = floor($this->imageWidth / 10);
+        if ($charsX < 1) $charsX = (int)floor($this->imageWidth / 10);
+        $charsX = max(1, min($charsX, $this->imageWidth));
         $this->result = null;
 
-        $blockWidth = $this->imageWidth / (float)$charsX;
-        $blockHeight = $blockWidth * 8.0/5.0;
-        $blockWidth = max(1,floor($blockWidth));
-        $blockHeight = max(1,floor($blockHeight));
+        // Rows are derived from the character cell aspect ratio (a text char is
+        // roughly 8 tall by 5 wide), so the output keeps the image proportions.
+        $blockWidth = $this->imageWidth / $charsX;
+        $charsY = max(1, (int)round($this->imageHeight / ($blockWidth * 8.0/5.0)));
+        $charsY = min($charsY, $this->imageHeight);
 
         $ascii = array();
 
-        for ($y = 0; $y < $this->imageHeight; $y += $blockHeight) {
-            for ($x = 0; $x < $this->imageWidth; $x += $blockWidth) {
+        // Block bounds are computed per cell from the exact ratio rather than a
+        // floored step, so the output is always exactly $charsX chars wide.
+        for ($row = 0; $row < $charsY; $row++) {
+            $y0 = (int)floor($row * $this->imageHeight / $charsY);
+            $y1 = max($y0 + 1, (int)floor(($row + 1) * $this->imageHeight / $charsY));
+            $y1 = min($y1, $this->imageHeight);
+            $ascii[$row] = array();
+
+            for ($col = 0; $col < $charsX; $col++) {
+                $x0 = (int)floor($col * $this->imageWidth / $charsX);
+                $x1 = max($x0 + 1, (int)floor(($col + 1) * $this->imageWidth / $charsX));
+                $x1 = min($x1, $this->imageWidth);
+
                 $value = [0,0,0];
-                if ($x === 0) {
-                    $ascii[$y / $blockHeight] = array();
-                }
                 $counter = 0;
-                for ($innerY = $y; $innerY < $y + $blockHeight; $innerY++) {
-                    if ($innerY > $this->imageHeight-1) break;
-                    for ($innerX = $x; $innerX < $x + $blockWidth; $innerX++) {
-                        if ($innerX > $this->imageWidth-1) break;
+                for ($innerY = $y0; $innerY < $y1; $innerY++) {
+                    for ($innerX = $x0; $innerX < $x1; $innerX++) {
                         $counter++;
-                        $rgb = imagecolorat($this->image,$innerX, $innerY);
-                        $rgb = array($rgb >> 16, $rgb >> 8 & 255, $rgb & 255);
+                        $color = imagecolorat($this->image,$innerX, $innerY);
+                        if ($this->palette !== null) {
+                            $rgb = isset($this->palette[$color]) ? $this->palette[$color] : array(0,0,0);
+                        } else {
+                            // Mask the red byte too: on images with an alpha
+                            // channel the alpha bits sit above it.
+                            $rgb = array($color >> 16 & 255, $color >> 8 & 255, $color & 255);
+                        }
                         $value[0] += $rgb[0];
                         $value[1] += $rgb[1];
                         $value[2] += $rgb[2];
@@ -73,7 +110,7 @@ class Processor {
                 $value[0] = $value[0] / $counter;
                 $value[1] = $value[1] / $counter;
                 $value[2] = $value[2] / $counter;
-                $ascii[$y / $blockHeight][$x / $blockWidth] = $value;
+                $ascii[$row][$col] = $value;
             }
         }
         $this->result = $ascii;
