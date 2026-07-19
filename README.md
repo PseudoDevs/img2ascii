@@ -15,27 +15,22 @@ Given this input image (`me.jpeg`):
 
 ```php
 (new Processor('me.jpeg'))
-    ->asciifyToWidth(78)
+    ->asciifyToWidth(110)
     ->result(" .:-=+*#%@")
     ->writeFile('example.txt');
 ```
 
-produces [`example.txt`](example.txt), of which these are lines 17-25:
+produces [`example.txt`](example.txt), shown here rendered on a dark background:
 
-```
-.............::...::::::::---=+****+***####**+**====---:::::::::::::::........
-............::::...::::::-----=+*+==++++*#**+==--====---::::::::::::::::.:....
-............::::::::::---------=+*****##***++========---:::::::::::::::::.....
-............:::::::::----------=++***###***++=========------:::::::::::.......
-......:::...:::::::::----------==+*******++*+-:-=====---------:::::::::.......
-......:::::.::---:::::---===========+++=++*+::::-=====---------::---::::......
-.......:::::::---::::::--========:-+++****=::::::---==---------:::-::::::.....
-............::::---------======-:..-+***+---:.::::::----------::::::::::......
-...........::::::------====--:.. ..::=+-::-:..::::::::------:---::::::::......
-```
+![Example Output](example.png)
 
-The default ramp `"@%#*+=-:. "` runs darkest to lightest, which suits a dark
-background; the reversed ramp above reads better on a light one.
+Pick the ramp to match the background you will display the art on. A ramp runs
+from the character used for the *darkest* pixel to the one used for the
+lightest, so on a dark terminal you want the reversed ramp `" .:-=+*#%@"` used
+above: bright pixels map to dense glyphs, which read as bright. On a light
+background use the default `"@%#*+=-:. "` instead, where dense glyphs mean more
+ink and therefore darker. Getting this backwards renders a photographic
+negative.
 
 Installation
 ---------------
